@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import JWTDecode
 
 class FacebookLoginHandler: AbstractLoginHandler {
     let loginType: SubVerifierType
@@ -25,7 +26,7 @@ class FacebookLoginHandler: AbstractLoginHandler {
         self.redirectURL = redirectURL
         self.jwtParams = jwtParams
         self.browserRedirectURL = browserRedirectURL
-        self.defaultParams = ["scope": "public_profile email", "response_type": "token"]
+        self.defaultParams = ["scope": "openid public_profile email", "response_type": "id_token", "nonce": nonce]
         self.urlSession = urlSession
 
         let tempState = ["nonce": self.nonce, "redirectUri": self.redirectURL, "redirectToAndroid": "true"]
@@ -60,20 +61,21 @@ class FacebookLoginHandler: AbstractLoginHandler {
 
     func handleLogin(responseParameters: [String: String]) async throws -> [String: Any] {
 
-        if let accessToken = responseParameters["access_token"] {
-            var request = makeUrlRequest(url: "https://graph.facebook.com/me?fields=name,email,picture.type(large)", method: "GET")
-            request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-            do {
-            let val = try await self.urlSession.data(for: request)
-            let data = try JSONSerialization.jsonObject(with: val.0) as? [String: Any] ?? [:]
-                self.userInfo = data
-                var newData: [String: Any] = ["userInfo": self.userInfo as Any]
-                newData["tokenForKeys"] = accessToken
-                newData["verifierId"] = self.getVerifierFromUserInfo()
-               return newData
-            } catch {
+        if let idToken = responseParameters["id_token"] {
+            guard let jwt = try? decode(jwt: idToken), let sub = jwt.body["sub"] as? String, jwt.body["nonce"] as? String == nonce else {
                 throw CASDKError.getUserInfoFailed
             }
+            var data: [String: Any] = ["id": sub]
+            data["name"] = jwt.body["name"]
+            data["email"] = jwt.body["email"]
+            if let picture = jwt.body["picture"] as? String {
+                data["picture"] = ["data": ["url": picture]]
+            }
+            self.userInfo = data
+            var newData: [String: Any] = ["userInfo": self.userInfo as Any]
+            newData["tokenForKeys"] = idToken
+            newData["verifierId"] = self.getVerifierFromUserInfo()
+            return newData
         } else {
             throw CASDKError.accessTokenNotProvided
         }

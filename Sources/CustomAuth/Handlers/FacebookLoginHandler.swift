@@ -42,13 +42,13 @@ class FacebookLoginHandler: AbstractLoginHandler {
         // left join
         var tempParams = self.defaultParams
         tempParams.merge(["redirect_uri": self.browserRedirectURL ?? self.redirectURL, "client_id": self.clientID, "state": self.state]) {(_, new ) in new}
-        tempParams.merge(self.jwtParams) {(_, new ) in new}
+        tempParams.merge(self.jwtParams.filter { !["response_type", "nonce", "state"].contains($0.key) }) {(_, new ) in new}
 
         // Reconstruct URL
         var urlComponents = URLComponents()
         urlComponents.scheme = "https"
         urlComponents.host = "www.facebook.com"
-        urlComponents.path = "/v6.0/dialog/oauth"
+        urlComponents.path = "/v27.0/dialog/oauth"
         urlComponents.setQueryItems(with: tempParams)
 
         return urlComponents.url!.absoluteString
